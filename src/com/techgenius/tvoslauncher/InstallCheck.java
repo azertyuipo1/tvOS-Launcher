@@ -85,6 +85,8 @@ final class InstallCheck {
                 b.append(p).append(ai.enabled ? "" : " (désactivée)");
             }
         } catch (Throwable ignored) { }
-        return b.toString();
+        int coupe = android.provider.Settings.Global.getInt(c.getContentResolver(), "ota_disable_automatic_update", 0);
+        return (coupe == 1 ? "installation automatique coupée" : "✗ installation automatique active")
+                + (b.length() > 0 ? " · " + b : "");
     }
 }

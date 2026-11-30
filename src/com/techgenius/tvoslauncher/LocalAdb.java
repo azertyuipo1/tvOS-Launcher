@@ -1147,6 +1147,28 @@ final class LocalAdb {
         }, "local-adb-cec-vol").start();
     }
 
+    /** Coupe l'installation automatique des mises à jour système (réglage Android standard
+     *  « Mises à jour automatiques du système » des options pour les développeurs). Une mise à
+     *  jour du fabricant a déjà remis des box à zéro. Fait une fois, si l'ADB est associé. */
+    static void disableAutoSystemUpdates(Context c) {
+        if (c == null || getAdbMode(c) == ADB_MODE_SECURE_CLOSE || !isPaired(c)) return;
+        android.content.SharedPreferences p = c.getSharedPreferences("villa", Context.MODE_PRIVATE);
+        if (p.getBoolean("ota_auto_coupe", false)) return;
+        new Thread(() -> {
+            String[] hosts = {"127.0.0.1", localLanIp()};
+            for (String h : hosts) {
+                if (h == null || h.isEmpty()) continue;
+                if (!isPortOpen(h, 5555, 400)) continue;
+                try {
+                    runShellCommand(c, h, 5555, "settings put global ota_disable_automatic_update 1");
+                    p.edit().putBoolean("ota_auto_coupe", true).apply();
+                    return;
+                } catch (Exception ignored) {
+                }
+            }
+        }, "local-adb-ota").start();
+    }
+
     static boolean sendKeyEventViaAdbAsync(Context c, int keyCode) {
         if (c == null || getAdbMode(c) == ADB_MODE_SECURE_CLOSE || keyCode <= 0 || !isPaired(c)) return false;
         new Thread(() -> {

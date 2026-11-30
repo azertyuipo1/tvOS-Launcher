@@ -4349,6 +4349,7 @@ public class MainActivity extends Activity {
             refreshProfileTitle();
             WelcomeMusic.maybeStart(MainActivity.this); // arrivée du jour : musique d'accueil
             LocalAdb.enableCecVolumeControl(MainActivity.this); // une seule fois par installation
+            LocalAdb.disableAutoSystemUpdates(MainActivity.this); // idem
             normaliseVolumeBoitier();                            // idem
             if (++villaTicks % 90 == 0) {
                 RentalReset.check(MainActivity.this);
