@@ -1147,21 +1147,24 @@ final class LocalAdb {
         }, "local-adb-cec-vol").start();
     }
 
-    /** Coupe l'installation automatique des mises à jour système (réglage Android standard
-     *  « Mises à jour automatiques du système » des options pour les développeurs). Une mise à
-     *  jour du fabricant a déjà remis des box à zéro. Fait une fois, si l'ADB est associé. */
+    /** Coupe les mises à jour système : le réglage Android standard « Mises à jour automatiques
+     *  du système », et les applis de mise à jour du fabricant Skyworth Digital (com.sdt.ota,
+     *  com.sdt.upgrade). Leur mise à jour de novembre 2026 a remis toutes les box de CLO à zéro.
+     *  Désactivation réversible (pm enable). Fait une fois, si l'ADB est associé. */
     static void disableAutoSystemUpdates(Context c) {
         if (c == null || getAdbMode(c) == ADB_MODE_SECURE_CLOSE || !isPaired(c)) return;
         android.content.SharedPreferences p = c.getSharedPreferences("villa", Context.MODE_PRIVATE);
-        if (p.getBoolean("ota_auto_coupe", false)) return;
+        if (p.getBoolean("ota_auto_coupe2", false)) return;
         new Thread(() -> {
             String[] hosts = {"127.0.0.1", localLanIp()};
             for (String h : hosts) {
                 if (h == null || h.isEmpty()) continue;
                 if (!isPortOpen(h, 5555, 400)) continue;
                 try {
-                    runShellCommand(c, h, 5555, "settings put global ota_disable_automatic_update 1");
-                    p.edit().putBoolean("ota_auto_coupe", true).apply();
+                    runShellCommand(c, h, 5555, "settings put global ota_disable_automatic_update 1 ; "
+                            + "pm disable-user --user 0 com.sdt.ota 2>/dev/null ; "
+                            + "pm disable-user --user 0 com.sdt.upgrade 2>/dev/null");
+                    p.edit().putBoolean("ota_auto_coupe2", true).apply();
                     return;
                 } catch (Exception ignored) {
                 }
