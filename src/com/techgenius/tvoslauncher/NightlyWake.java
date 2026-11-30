@@ -55,7 +55,7 @@ public class NightlyWake extends BroadcastReceiver {
             }
             if (!exact) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), pi);
             prefs(c).edit().putLong("prevu", next.getTimeInMillis()).apply();
-            scheduleArrival(c);
+            annuleArrivee(c);
         } catch (Throwable ignored) { }
     }
 
@@ -96,50 +96,21 @@ public class NightlyWake extends BroadcastReceiver {
     static boolean lastWakeOnline(Context c) { return prefs(c).getBoolean("reseau", false); }
     static long nextWake(Context c) { return prefs(c).getLong("prevu", 0L); }
 
-    /** Réveil de midi : jour d'arrivée, on allume l'écran et la musique d'accueil démarre. */
-    /** Essai de la musique d'accueil dans 2 min : la box est mise en veille si c'est possible,
-     *  puis elle doit se réveiller, rallumer la TV et lancer la musique. */
-    static long testArrivee(Context ctx) {
-        Context c = ctx.getApplicationContext();
-        long at = System.currentTimeMillis() + 2 * 60_000L;
+    /** Ancienne musique d'accueil (retirée) : ses alarmes de midi et d'essai sont annulées. */
+    private static void annuleArrivee(Context c) {
         try {
             AlarmManager am = c.getSystemService(AlarmManager.class);
-            PendingIntent pi = PendingIntent.getBroadcast(c, 10,
-                    new Intent(c, NightlyWake.class).setAction("arrivee_test"),
-                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            if (exactAllowed(c)) am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, null), pi);
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            am.cancel(PendingIntent.getBroadcast(c, 9, new Intent(c, NightlyWake.class).setAction("arrivee"),
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+            am.cancel(PendingIntent.getBroadcast(c, 10, new Intent(c, NightlyWake.class).setAction("arrivee_test"),
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         } catch (Throwable ignored) { }
-        try { LocalAdb.sendKeyEventViaAdbAsync(c, android.view.KeyEvent.KEYCODE_SLEEP); }
-        catch (Throwable ignored) { }
-        return at;
-    }
-
-    static void scheduleArrival(Context ctx) {
-        Context c = ctx.getApplicationContext();
-        try {
-            AlarmManager am = c.getSystemService(AlarmManager.class);
-            PendingIntent pi = PendingIntent.getBroadcast(c, 9,
-                    new Intent(c, NightlyWake.class).setAction("arrivee"),
-                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            Calendar k = Calendar.getInstance();
-            k.set(Calendar.HOUR_OF_DAY, WelcomeMusic.HEURE);
-            k.set(Calendar.MINUTE, 0);
-            k.set(Calendar.SECOND, 5);
-            k.set(Calendar.MILLISECOND, 0);
-            if (k.getTimeInMillis() <= System.currentTimeMillis()) k.add(Calendar.DAY_OF_MONTH, 1);
-            am.cancel(pi);
-            if (exactAllowed(c)) am.setAlarmClock(new AlarmManager.AlarmClockInfo(k.getTimeInMillis(), null), pi);
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, k.getTimeInMillis(), pi);
-        } catch (Throwable ignored) { }
-    }
-
-    /** Allume l'écran (et la TV par HDMI-CEC) en ramenant l'accueil au premier plan. */
-    private static void reveilleEcran(Context c) {
-        try {
-            c.startActivity(new Intent(c, MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    .putExtra("turn_screen_on", true));
+        try {   // morceaux téléchargés : place libérée
+            java.io.File dir = new java.io.File(c.getFilesDir(), "musique");
+            java.io.File[] l = dir.listFiles();
+            if (l != null) for (java.io.File f : l) f.delete();
+            dir.delete();
+            new java.io.File(c.getFilesDir(), "musique.tmp").delete();
         } catch (Throwable ignored) { }
     }
 
@@ -147,36 +118,8 @@ public class NightlyWake extends BroadcastReceiver {
     public void onReceive(Context ctx, Intent intent) {
         final Context c = ctx.getApplicationContext();
         String act = intent == null ? "" : String.valueOf(intent.getAction());
-        if (act.startsWith("arrivee")) {
-            final boolean essai = act.equals("arrivee_test");
-            if (!essai) scheduleArrival(c);
-            if (!essai && !WelcomeMusic.aJouer(c)) return;
-            final PendingResult pr = goAsync();
-            final android.os.PowerManager.WakeLock w = ((android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE))
-                    .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "villa:arrivee");
-            w.acquire(5 * 60_000L);
-            new Thread(() -> {
-                try {
-                    reveilleEcran(c);
-                    for (int i = 0; i < 45 && !online(c); i++) Thread.sleep(2000L);
-                    // Une version en retard s'installe d'abord : l'application redémarre, et la
-                    // musique part ensuite toute seule (l'accueil la relance dès qu'il revient).
-                    if (!essai) VillaFolder.refreshBlocking(c, true);
-                    WelcomeMusic.ensureFile(c);
-                    // La TV s'allume par HDMI-CEC : elle met plusieurs secondes à sortir de veille,
-                    // à choisir la bonne entrée et à établir la liaison audio. Un morceau lancé
-                    // avant que la sortie son existe ne s'entend pas.
-                    Thread.sleep(30_000L);
-                    for (int i = 0; i < 30 && !WelcomeMusic.isPlaying(); i++) {
-                        if (essai) WelcomeMusic.testNow(c); else WelcomeMusic.maybeStart(c);
-                        Thread.sleep(2000L);
-                    }
-                } catch (Throwable ignored) {
-                } finally {
-                    try { if (w.isHeld()) w.release(); } catch (Throwable ignored) { }
-                    pr.finish();
-                }
-            }, "arrivee").start();
+        if (act.startsWith("arrivee")) {          // alarme de l'ancienne musique d'accueil
+            annuleArrivee(c);
             return;
         }
         schedule(c);

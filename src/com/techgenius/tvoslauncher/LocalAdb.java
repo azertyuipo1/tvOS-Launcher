@@ -1122,9 +1122,9 @@ final class LocalAdb {
         return true;
     }
 
-    /** Active le contrôle du volume HDMI-CEC du boîtier : sans lui, la box règle son propre
-     *  niveau et non celui de la TV, et la musique d'accueil sort au volume laissé par les
-     *  clients. Fait une seule fois par installation, et seulement si l'ADB est associé.
+    /** Active le contrôle du volume HDMI-CEC du boîtier : la télécommande règle alors le volume
+     *  de la TV et non celui de la box. Fait une seule fois par installation, et seulement si
+     *  l'ADB est associé.
      *  Les deux commandes couvrent les versions d'Android TV ; un échec est sans conséquence. */
     static void enableCecVolumeControl(Context c) {
         if (c == null || getAdbMode(c) == ADB_MODE_SECURE_CLOSE || !isPaired(c)) return;

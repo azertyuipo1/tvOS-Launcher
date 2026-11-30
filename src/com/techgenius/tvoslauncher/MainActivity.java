@@ -560,7 +560,6 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         resumed = false;
-        WelcomeMusic.stop(this, false); // on quitte l'accueil : la musique s'arrête (elle reprendra au retour)
         handler.removeCallbacks(hideBounce); // l'appli a repris la main : l'écran noir reste derrière elle
         if (ambientShowcase && (android.os.SystemClock.uptimeMillis() - ambientEnterTime > 1000L)) {
             exitAmbientShowcase();
@@ -4347,7 +4346,6 @@ public class MainActivity extends Activity {
     final Runnable villaTick = new Runnable() {
         @Override public void run() {
             refreshProfileTitle();
-            WelcomeMusic.maybeStart(MainActivity.this); // arrivée du jour : musique d'accueil
             LocalAdb.enableCecVolumeControl(MainActivity.this); // une seule fois par installation
             LocalAdb.disableAutoSystemUpdates(MainActivity.this); // idem
             normaliseVolumeBoitier();                            // idem

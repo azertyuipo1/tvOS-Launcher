@@ -1730,25 +1730,6 @@ public class SettingsActivity extends Activity {
 
     /** Outils de diagnostic, à part pour garder « À propos » lisible. */
     void pageDebug() {
-        infoRowDynamic("Musique d'accueil", () -> WelcomeMusic.status(this), null);
-        row("Tester la musique d'accueil tout de suite", () -> "›", () -> {
-            WelcomeMusic.testNow(this);
-            android.widget.Toast.makeText(this, WelcomeMusic.isPlaying()
-                    ? "Musique lancée. Une touche de la télécommande l'arrête."
-                    : WelcomeMusic.enCours() ? "Téléchargement des morceaux en cours, réessayez dans un instant."
-                    : "Aucun morceau : vérifiez le dossier villas-tv/musique/ et le réglage de la villa.",
-                    android.widget.Toast.LENGTH_LONG).show();
-            refreshAll();
-        });
-        row("Tester la musique d'accueil dans 2 mn", () -> "›", () -> {
-            long at = NightlyWake.testArrivee(this);
-            android.widget.Toast.makeText(this, "Essai programmé à "
-                    + NightlyWake.when(at).replaceFirst("^.* à ", "")
-                    + ". Éteignez la TV maintenant si elle ne s'éteint pas d'elle-même.",
-                    android.widget.Toast.LENGTH_LONG).show();
-            refreshAll();
-        });
-        infoNote("La TV s'éteint et se rallume dans 2 mn en lançant la musique au bon volume.");
         infoBlockDynamic("Lectures détectées", () -> MediaWatchService.debug(this));
         infoBlockDynamic("Derniers écrans", () -> {
             String[] l = getSharedPreferences("villa", MODE_PRIVATE).getString("last_screens", "").split("\n");
