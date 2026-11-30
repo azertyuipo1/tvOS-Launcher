@@ -67,4 +67,24 @@ final class InstallCheck {
         List<String> miss = missing(c);
         return miss.isEmpty() ? "✓ complète" : "✗ manque : " + android.text.TextUtils.join(", ", miss);
     }
+
+    /** Applications de mise à jour système présentes sur la box (nom exact et état). Une mise à
+     *  jour du fabricant peut remettre la box à zéro : on les identifie avant de les couper. */
+    static String majSysteme(android.content.Context c) {
+        StringBuilder b = new StringBuilder();
+        try {
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            java.util.regex.Pattern motif = java.util.regex.Pattern.compile(
+                    "(^|[._])(ota|fota)([._]|$)|update|upgrade");
+            for (android.content.pm.ApplicationInfo ai
+                    : pm.getInstalledApplications(android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS)) {
+                String p = ai.packageName;
+                if (p.equals(c.getPackageName())) continue;
+                if (!motif.matcher(p.toLowerCase(java.util.Locale.ROOT)).find()) continue;
+                if (b.length() > 0) b.append(", ");
+                b.append(p).append(ai.enabled ? "" : " (désactivée)");
+            }
+        } catch (Throwable ignored) { }
+        return b.toString();
+    }
 }
