@@ -1155,6 +1155,10 @@ final class LocalAdb {
         if (c == null || getAdbMode(c) == ADB_MODE_SECURE_CLOSE || !isPaired(c)) return;
         android.content.SharedPreferences p = c.getSharedPreferences("villa", Context.MODE_PRIVATE);
         if (p.getBoolean("ota_auto_coupe2", false)) return;
+        // Seulement sur les boîtiers Skyworth/Mecool : sur une TV Sony ou autre, les mises à jour
+        // du fabricant sont des correctifs normaux et doivent continuer de s'installer.
+        try { c.getPackageManager().getApplicationInfo("com.sdt.ota", android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS); }
+        catch (Throwable pasMecool) { return; }
         new Thread(() -> {
             String[] hosts = {"127.0.0.1", localLanIp()};
             for (String h : hosts) {
