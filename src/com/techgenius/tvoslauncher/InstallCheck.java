@@ -91,4 +91,19 @@ final class InstallCheck {
                 + (coupe == 1 ? "installation automatique coupée" : "✗ installation automatique active")
                 + (b.length() > 0 ? " · " + b : "");
     }
+
+    /** Composants de la porte dérobée XCPE trouvée par Google en novembre 2026 dans le firmware de
+     *  boîtiers Mecool (Videostrong) : x.cpe, com.oemservice, com.abc.nexus. Liste ceux présents. */
+    static String porteDerobee(android.content.Context c) {
+        StringBuilder b = new StringBuilder();
+        for (String p : new String[]{"x.cpe", "com.oemservice", "com.abc.nexus"}) {
+            try {
+                android.content.pm.ApplicationInfo ai = c.getPackageManager().getApplicationInfo(p,
+                        android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS);
+                if (b.length() > 0) b.append(", ");
+                b.append(p).append(ai.enabled ? "" : " (désactivée)");
+            } catch (Throwable absent) { }
+        }
+        return b.toString();
+    }
 }
