@@ -1029,6 +1029,12 @@ public class PowerService extends AccessibilityService {
             // depuis Réglages TV → Télécommandes et accessoires).
             String fgCls = e.getClassName() == null ? "" : e.getClassName().toString();
             logScreen(fgPkg, fgCls);
+            // Écran de mise à jour système (Google ou fabricant) : fermé pour les clients, pour qu'une
+            // mise à jour qui remet la box à zéro ne puisse pas être lancée d'un simple « OK ».
+            if (GuestLock.isLocked(this) && (fgCls.contains("SystemUpdate") || fgPkg.startsWith("com.sdt."))) {
+                try { performGlobalAction(GLOBAL_ACTION_BACK); } catch (Throwable ignored) { }
+                GuestLock.bounceHome(this);
+            }
             if (GuestLock.isEnabled(this) && isRemotePairingScreen(fgPkg, fgCls)) {
                 getSharedPreferences("villa", MODE_PRIVATE).edit().putString("pairing_blocked",
                         fgPkg + "/" + fgCls + " — " + new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.FRANCE)

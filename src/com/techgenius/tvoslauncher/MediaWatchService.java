@@ -100,7 +100,31 @@ public class MediaWatchService extends NotificationListenerService {
     public void onNotificationPosted(android.service.notification.StatusBarNotification sbn) {
         if (sbn != null) {
             pollActiveSessionsAsync(this);
+            notePendingUpdate(this, sbn, true);
         }
+    }
+
+    @Override
+    public void onNotificationRemoved(android.service.notification.StatusBarNotification sbn) {
+        if (sbn != null) notePendingUpdate(this, sbn, false);
+    }
+
+    /** Mise à jour système annoncée par Google ou le fabricant : signalée à la page de la villa
+     *  tant que la notification est là (une mise à jour du fabricant a déjà remis des box à zéro). */
+    private static void notePendingUpdate(Context c, android.service.notification.StatusBarNotification sbn, boolean posted) {
+        try {
+            String pkg = sbn.getPackageName();
+            if (!"com.google.android.gms".equals(pkg) && !pkg.startsWith("com.sdt.")) return;
+            android.os.Bundle x = sbn.getNotification().extras;
+            String t = (String.valueOf(x.getCharSequence(android.app.Notification.EXTRA_TITLE)) + " "
+                    + String.valueOf(x.getCharSequence(android.app.Notification.EXTRA_TEXT))).trim();
+            String low = t.toLowerCase(java.util.Locale.ROOT);
+            if (!pkg.startsWith("com.sdt.") && !(low.contains("system update") || low.contains("mise à jour du système")
+                    || low.contains("mise à jour système") || low.contains("software update"))) return;
+            android.content.SharedPreferences p = c.getSharedPreferences("villa", Context.MODE_PRIVATE);
+            if (posted) p.edit().putString("maj_attente", t.length() > 80 ? t.substring(0, 80) : t).apply();
+            else p.edit().remove("maj_attente").apply();
+        } catch (Throwable ignored) { }
     }
 
     void onSessions(List<MediaController> list) {

@@ -86,7 +86,9 @@ final class InstallCheck {
             }
         } catch (Throwable ignored) { }
         int coupe = android.provider.Settings.Global.getInt(c.getContentResolver(), "ota_disable_automatic_update", 0);
-        return (coupe == 1 ? "installation automatique coupée" : "✗ installation automatique active")
+        String attente = c.getSharedPreferences("villa", android.content.Context.MODE_PRIVATE).getString("maj_attente", "");
+        return (attente.isEmpty() ? "" : "✗ mise à jour en attente (" + attente + ") · ")
+                + (coupe == 1 ? "installation automatique coupée" : "✗ installation automatique active")
                 + (b.length() > 0 ? " · " + b : "");
     }
 }
