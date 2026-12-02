@@ -98,17 +98,23 @@ final class WifiKeeper {
                                         android.widget.Toast.makeText(a, "✓ Wi-Fi « " + ssid + " » réenregistré", android.widget.Toast.LENGTH_LONG).show();
                                         done.run(true);
                                     } else {
+                                        // Certaines TV (Sony…) refusent cette commande à l'ADB : on le dit
+                                        // simplement, sans la trace technique.
+                                        boolean refuse = err.contains("SecurityException") || err.contains("does not have access");
                                         new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                                                 .setTitle("Wi-Fi non réenregistré")
-                                                .setMessage(err)
+                                                .setMessage(refuse
+                                                        ? "Cet appareil n'autorise pas le réenregistrement automatique du Wi-Fi. "
+                                                          + "Choisissez « Garder le Wi-Fi » : il est conservé, seul l'accueil Google est désactivé."
+                                                        : err)
                                                 .setPositiveButton("Réessayer", (d2, w2) -> ask(a, done))
-                                                .setNegativeButton("Autre méthode", (d2, w2) -> done.run(false))
+                                                .setNegativeButton("Garder le Wi-Fi", (d2, w2) -> done.run(false))
                                                 .show();
                                     }
                                 });
                             }, "wifi-keeper").start();
                         })
-                        .setNegativeButton("Autre méthode", (d, w) -> done.run(false))
+                        .setNegativeButton("Garder le Wi-Fi", (d, w) -> done.run(false))
                         .show();
                 Ui.setupDialogEditText(in, dlg);
                 in.requestFocus();
