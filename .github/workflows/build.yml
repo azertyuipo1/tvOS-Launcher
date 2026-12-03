@@ -3,7 +3,7 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: [version-stable.txt]
+    paths-ignore: [version-stable.txt, CLAUDE.md, .gitignore]
   workflow_dispatch:
 
 permissions:
