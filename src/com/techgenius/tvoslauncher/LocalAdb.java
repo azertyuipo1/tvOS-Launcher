@@ -654,7 +654,7 @@ final class LocalAdb {
         }
     }
 
-    private static String localLanIp() {
+    static String localLanIp() {
         try {
             for (java.net.NetworkInterface ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
                 if (!ni.isUp() || ni.isLoopback()) continue;

@@ -458,6 +458,44 @@ final class VillaFolder {
         }
     }
 
+    /** Code d'association ADB saisi dans la page de la villa (« 123456 32921 »), ou null. Lu une seule fois. */
+    static String adbCode(Context c) {
+        for (String base : candidates(c)) {
+            try {
+                initUserAgent(c);
+                byte[] data = ("action=adb_code&id=" + deviceId(c)).getBytes(StandardCharsets.UTF_8);
+                String target = base + "/index.php";
+                for (int hop = 0; hop < 4; hop++) {
+                    HttpURLConnection conn = (HttpURLConnection) new URL(target).openConnection();
+                    try {
+                        conn.setInstanceFollowRedirects(false);
+                        conn.setConnectTimeout(8_000);
+                        conn.setReadTimeout(8_000);
+                        conn.setUseCaches(false);
+                        conn.setRequestMethod("POST");
+                        conn.setDoOutput(true);
+                        conn.setRequestProperty("User-Agent", userAgent);
+                        conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+                        try (java.io.OutputStream o = conn.getOutputStream()) { o.write(data); }
+                        int code = conn.getResponseCode();
+                        if (code >= 300 && code < 400 && conn.getHeaderField("Location") != null) {
+                            target = new URL(new URL(target), conn.getHeaderField("Location")).toString();
+                            continue;
+                        }
+                        if (code != 200 || !"1".equals(conn.getHeaderField("X-Villa-Adb"))) return null;
+                        try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                            String line = br.readLine();
+                            return line == null ? null : line.trim();
+                        }
+                    } finally {
+                        conn.disconnect();
+                    }
+                }
+            } catch (Throwable ignored) { }
+        }
+        return null;
+    }
+
     private static Object[] postConfig(Context c, String base) throws Exception {
         StringBuilder body = new StringBuilder("action=config");
         java.util.List<String> miss = InstallCheck.missing(c);

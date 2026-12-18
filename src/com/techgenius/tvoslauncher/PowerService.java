@@ -1029,10 +1029,6 @@ public class PowerService extends AccessibilityService {
             // depuis Réglages TV → Télécommandes et accessoires).
             String fgCls = e.getClassName() == null ? "" : e.getClassName().toString();
             logScreen(fgPkg, fgCls);
-            // TV sans port 5555 (Sony…) : dans les Paramètres, on guette le code d'association du débogage sans fil.
-            if (fgPkg.contains("settings") && AdbSansFil.disponible() && !LocalAdb.hasWriteSecureSettings(this)) {
-                AdbSansFil.armer(this);
-            }
             // Écran de mise à jour système (Google ou fabricant) : fermé pour les clients, pour qu'une
             // mise à jour qui remet la box à zéro ne puisse pas être lancée d'un simple « OK ».
             if (GuestLock.isLocked(this) && (fgCls.contains("SystemUpdate") || fgPkg.startsWith("com.sdt."))) {

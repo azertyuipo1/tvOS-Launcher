@@ -7,7 +7,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
@@ -33,8 +32,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import javax.crypto.Cipher;
 import javax.crypto.Mac;
@@ -95,11 +92,10 @@ final class AdbSansFil {
         StringBuilder sb = new StringBuilder();
         sb.append("Android ").append(Build.VERSION.RELEASE).append(disponible() ? "" : " (trop ancien)");
         sb.append(" · ").append(enEthernet(c) ? "Ethernet" : "Wi‑Fi");
-        sb.append("\nAccessibilité du launcher : ").append(PowerService.instance != null ? "active" : "INACTIVE");
         sb.append("\nRéglages système autorisés : ").append(LocalAdb.hasWriteSecureSettings(c) ? "oui" : "non");
         sb.append("\nAssocié : ").append(estAssocie(c) ? "oui" : "non");
         long reste = attenteJusqua - System.currentTimeMillis();
-        sb.append("\nRecherche du code : ").append(reste > 0 ? "en cours (" + (reste / 60000 + 1) + " min)" : "arrêtée");
+        sb.append("\nAttente du code de la page : ").append(reste > 0 ? "en cours (" + (reste / 60000 + 1) + " min)" : "arrêtée");
         String j = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("sans_fil_journal", "");
         sb.append("\n").append(j.isEmpty() ? "—" : j);
         return sb.toString();
@@ -134,130 +130,82 @@ final class AdbSansFil {
                     + "Associez le débogage sans fil (une seule fois) :\n"
                     + "1. Dans les options pour les développeurs, activez « Débogage sans fil ».\n"
                     + "2. Ouvrez « Débogage sans fil » puis « Associer l'appareil avec un code ».\n"
-                    + "3. Laissez le code à l'écran : le launcher le lit et s'associe tout seul.";
-        }
-        if (PowerService.instance == null) {
-            s += "\n\nActivez d'abord le service d'accessibilité du launcher : Paramètres → Système → Accessibilité.";
+                    + "3. Laissez le code à l'écran et saisissez-le, avec le port, dans la page de la villa (roue crantée devant la TV).";
         }
         return s;
     }
 
     // ------------------------------------------------------------------------------------------
-    // Lecture du code à l'écran (service d'accessibilité)
+    // Code saisi dans la page de la villa (roue crantée devant la TV)
     // ------------------------------------------------------------------------------------------
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final Pattern CODE = Pattern.compile("(?<![\\d.:])(\\d{6})(?![\\d.:])");
-    private static final Pattern IP_PORT = Pattern.compile("(\\d{1,3}(?:\\.\\d{1,3}){3}):(\\d{2,5})");
     private static volatile long attenteJusqua = 0L;
     private static volatile boolean enCours = false;
-    private static volatile String dernierCodeEssaye = "";
-    private static volatile long dernierJournalVide = 0L;
 
-    /** Surveille l'écran pendant 10 minutes pour y lire le code d'association. */
+    /** Pendant 10 minutes, demande toutes les 3 secondes à la page de la villa si un code a été saisi. */
     static void armer(Context c) {
-        if (!disponible() || enEthernet(c)) return;
+        if (!disponible() || c == null || enEthernet(c)) return;
         boolean dejaArme = System.currentTimeMillis() < attenteJusqua;
         attenteJusqua = System.currentTimeMillis() + 10 * 60_000L;
-        if (!dejaArme) {
-            journal(c, "Recherche du code lancée");
-            dernierCodeEssaye = "";
-            MAIN.postDelayed(SURVEILLANCE, 1000L);
+        if (dejaArme) return;
+        final Context app = c.getApplicationContext();
+        journal(app, "Attente du code saisi dans la page de la villa");
+        // Service au premier plan : le système ne fige pas le launcher pendant qu'on est dans ses Paramètres.
+        try {
+            android.content.Intent i = new android.content.Intent(app, AttenteAdbService.class);
+            if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i);
+        } catch (Throwable e) {
+            journal(app, "Service d'attente non démarré : " + e);
+            new Thread(() -> attendre(app), "adb-sans-fil-attente").start();
         }
     }
 
-    private static final Runnable SURVEILLANCE = new Runnable() {
-        @Override
-        public void run() {
-            if (System.currentTimeMillis() > attenteJusqua) return;
-            PowerService svc = PowerService.instance;
-            if (svc != null && !enCours) {
-                try {
-                    lireEcran(svc);
-                } catch (Throwable ignored) {
-                }
-            }
-            MAIN.postDelayed(this, 1000L);
-        }
-    };
+    static boolean enAttente() {
+        return System.currentTimeMillis() < attenteJusqua;
+    }
 
-    private static void lireEcran(PowerService svc) {
-        List<String> textes = new ArrayList<>();
-        collecter(svc.getRootInActiveWindow(), textes, 0);
+    /** Boucle d'attente (appelée par AttenteAdbService). */
+    static void attendre(Context app) {
+        while (System.currentTimeMillis() < attenteJusqua) {
+            try {
+                Thread.sleep(3000L);
+                if (enCours) continue;
+                String r = VillaFolder.adbCode(app);
+                if (r == null || !r.trim().matches("\\d{6} \\d{2,5}")) continue;
+                String[] t = r.trim().split(" ");
+                traiterCode(app, t[0], Integer.parseInt(t[1]));
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void traiterCode(Context app, String code, int port) {
+        enCours = true;
+        journal(app, "Code reçu de la page, port " + port + ", association…");
+        MAIN.post(() -> Toast.makeText(app, "Code reçu, association en cours…", Toast.LENGTH_SHORT).show());
+        boolean ok = false;
         try {
-            for (android.view.accessibility.AccessibilityWindowInfo w : svc.getWindows()) {
-                collecter(w.getRoot(), textes, 0);
-            }
-        } catch (Throwable ignored) {
+            associer(app, LocalAdb.localLanIp(), port, code);
+            setAssocie(app);
+            attenteJusqua = 0L;
+            ok = true;
+            journal(app, "Association réussie");
+        } catch (Throwable e) {
+            journal(app, "Échec association : " + e);
         }
-        String code = null, ip = null;
-        int port = 0;
-        for (String t : textes) {
-            Matcher m = CODE.matcher(t);
-            if (code == null && m.find()) code = m.group(1);
-            Matcher p = IP_PORT.matcher(t);
-            if (port == 0 && p.find()) {
-                ip = p.group(1);
-                try {
-                    port = Integer.parseInt(p.group(2));
-                } catch (NumberFormatException ignored) {
-                }
-            }
-        }
-        if (code == null || port <= 0) {
-            long now = System.currentTimeMillis();
-            if (now - dernierJournalVide > 20000L) {
-                dernierJournalVide = now;
-                String apercu = textes.isEmpty() ? "" : " : " + String.join(" | ", textes.subList(0, Math.min(6, textes.size())));
-                if (apercu.length() > 160) apercu = apercu.substring(0, 160) + "…";
-                journal(svc, textes.size() + " textes lus, " + (code == null ? "pas de code" : "code vu") + ", "
-                        + (port <= 0 ? "pas de port" : "port " + port) + apercu);
-            }
+        if (!ok) {
+            enCours = false;
+            MAIN.post(() -> Toast.makeText(app, "Association sans fil impossible. Réessayez avec un nouveau code.", Toast.LENGTH_LONG).show());
             return;
         }
-        if (code.equals(dernierCodeEssaye)) return;
-        dernierCodeEssaye = code;
-        journal(svc, "Code lu, port " + port + ", association…");
-        enCours = true;
-        final Context app = svc.getApplicationContext();
-        final String fCode = code, fIp = ip;
-        final int fPort = port;
-        Toast.makeText(app, "Code lu, association en cours…", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            boolean ok = false;
-            try {
-                associer(app, fIp, fPort, fCode);
-                setAssocie(app);
-                attenteJusqua = 0L;
-                ok = true;
-                journal(app, "Association réussie");
-            } catch (Throwable e) {
-                journal(app, "Échec association : " + e);
-            }
-            if (!ok) {
-                enCours = false;
-                MAIN.post(() -> Toast.makeText(app, "Association sans fil impossible. Réessayez avec un nouveau code.", Toast.LENGTH_LONG).show());
-                return;
-            }
-            LocalAdb.grantAllPermissions(app, (success, msg) -> {
-                enCours = false;
-                journal(app, success ? "Autorisations accordées" : "Autorisations : échec (" + msg + ")");
-                MAIN.post(() -> Toast.makeText(app, success
-                        ? "Débogage sans fil associé, autorisations accordées."
-                        : "Association sans fil impossible. Réessayez avec un nouveau code.", Toast.LENGTH_LONG).show());
-            });
-        }, "adb-sans-fil").start();
-    }
-
-    private static void collecter(AccessibilityNodeInfo n, List<String> out, int profondeur) {
-        if (n == null || profondeur > 30 || out.size() > 400) return;
-        CharSequence t = n.getText();
-        if (t != null && t.length() > 0) out.add(t.toString());
-        CharSequence d = n.getContentDescription();
-        if (d != null && d.length() > 0) out.add(d.toString());
-        for (int i = 0; i < n.getChildCount(); i++) {
-            collecter(n.getChild(i), out, profondeur + 1);
-        }
+        LocalAdb.grantAllPermissions(app, (success, msg) -> {
+            enCours = false;
+            journal(app, success ? "Autorisations accordées" : "Autorisations : échec (" + msg + ")");
+            MAIN.post(() -> Toast.makeText(app, success
+                    ? "Débogage sans fil associé, autorisations accordées."
+                    : "Association sans fil impossible. Réessayez avec un nouveau code.", Toast.LENGTH_LONG).show());
+        });
     }
 
     // ------------------------------------------------------------------------------------------
