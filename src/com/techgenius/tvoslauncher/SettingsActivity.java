@@ -1730,6 +1730,7 @@ public class SettingsActivity extends Activity {
 
     /** Outils de diagnostic, à part pour garder « À propos » lisible. */
     void pageDebug() {
+        infoBlockDynamic("Débogage sans fil (ADB)", () -> AdbSansFil.diagnostic(this));
         infoBlockDynamic("Lectures détectées", () -> MediaWatchService.debug(this));
         infoBlockDynamic("Derniers écrans", () -> {
             String[] l = getSharedPreferences("villa", MODE_PRIVATE).getString("last_screens", "").split("\n");

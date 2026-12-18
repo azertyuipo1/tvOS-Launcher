@@ -75,6 +75,36 @@ final class AdbSansFil {
         return c != null && c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("sans_fil_associe", false);
     }
 
+    /** Journal visible dans Réglages → Débogage (5 dernières lignes). */
+    static void journal(Context c, String ligne) {
+        if (c == null) return;
+        try {
+            android.content.SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String h = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.FRANCE).format(new java.util.Date());
+            String[] old = sp.getString("sans_fil_journal", "").split("\n");
+            StringBuilder sb = new StringBuilder(h + " " + ligne);
+            for (int i = 0; i < Math.min(old.length, 5); i++) {
+                if (!old[i].isEmpty()) sb.append("\n").append(old[i]);
+            }
+            sp.edit().putString("sans_fil_journal", sb.toString()).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static String diagnostic(Context c) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Android ").append(Build.VERSION.RELEASE).append(disponible() ? "" : " (trop ancien)");
+        sb.append(" · ").append(enEthernet(c) ? "Ethernet" : "Wi‑Fi");
+        sb.append("\nAccessibilité du launcher : ").append(PowerService.instance != null ? "active" : "INACTIVE");
+        sb.append("\nRéglages système autorisés : ").append(LocalAdb.hasWriteSecureSettings(c) ? "oui" : "non");
+        sb.append("\nAssocié : ").append(estAssocie(c) ? "oui" : "non");
+        long reste = attenteJusqua - System.currentTimeMillis();
+        sb.append("\nRecherche du code : ").append(reste > 0 ? "en cours (" + (reste / 60000 + 1) + " min)" : "arrêtée");
+        String j = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("sans_fil_journal", "");
+        sb.append("\n").append(j.isEmpty() ? "—" : j);
+        return sb.toString();
+    }
+
     private static void setAssocie(Context c) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("sans_fil_associe", true).apply();
     }
@@ -122,6 +152,7 @@ final class AdbSansFil {
     private static volatile long attenteJusqua = 0L;
     private static volatile boolean enCours = false;
     private static volatile String dernierCodeEssaye = "";
+    private static volatile long dernierJournalVide = 0L;
 
     /** Surveille l'écran pendant 10 minutes pour y lire le code d'association. */
     static void armer(Context c) {
@@ -129,6 +160,7 @@ final class AdbSansFil {
         boolean dejaArme = System.currentTimeMillis() < attenteJusqua;
         attenteJusqua = System.currentTimeMillis() + 10 * 60_000L;
         if (!dejaArme) {
+            journal(c, "Recherche du code lancée");
             dernierCodeEssaye = "";
             MAIN.postDelayed(SURVEILLANCE, 1000L);
         }
@@ -172,8 +204,20 @@ final class AdbSansFil {
                 }
             }
         }
-        if (code == null || port <= 0 || code.equals(dernierCodeEssaye)) return;
+        if (code == null || port <= 0) {
+            long now = System.currentTimeMillis();
+            if (now - dernierJournalVide > 20000L) {
+                dernierJournalVide = now;
+                String apercu = textes.isEmpty() ? "" : " : " + String.join(" | ", textes.subList(0, Math.min(6, textes.size())));
+                if (apercu.length() > 160) apercu = apercu.substring(0, 160) + "…";
+                journal(svc, textes.size() + " textes lus, " + (code == null ? "pas de code" : "code vu") + ", "
+                        + (port <= 0 ? "pas de port" : "port " + port) + apercu);
+            }
+            return;
+        }
+        if (code.equals(dernierCodeEssaye)) return;
         dernierCodeEssaye = code;
+        journal(svc, "Code lu, port " + port + ", association…");
         enCours = true;
         final Context app = svc.getApplicationContext();
         final String fCode = code, fIp = ip;
@@ -186,7 +230,9 @@ final class AdbSansFil {
                 setAssocie(app);
                 attenteJusqua = 0L;
                 ok = true;
-            } catch (Throwable ignored) {
+                journal(app, "Association réussie");
+            } catch (Throwable e) {
+                journal(app, "Échec association : " + e);
             }
             if (!ok) {
                 enCours = false;
@@ -195,6 +241,7 @@ final class AdbSansFil {
             }
             LocalAdb.grantAllPermissions(app, (success, msg) -> {
                 enCours = false;
+                journal(app, success ? "Autorisations accordées" : "Autorisations : échec (" + msg + ")");
                 MAIN.post(() -> Toast.makeText(app, success
                         ? "Débogage sans fil associé, autorisations accordées."
                         : "Association sans fil impossible. Réessayez avec un nouveau code.", Toast.LENGTH_LONG).show());
@@ -334,14 +381,20 @@ final class AdbSansFil {
         }
         Set<Integer> ports = new LinkedHashSet<>(chercherPorts(c, "_adb-tls-connect._tcp", 6000));
         if (ports.isEmpty()) ports.addAll(balayerPorts(c));
+        journal(c, "Ports de connexion trouvés : " + (ports.isEmpty() ? "aucun" : ports.toString()));
         for (int port : ports) {
             try {
                 envoyerTcpip(c, port);
                 for (int i = 0; i < 20; i++) {
                     Thread.sleep(400L);
-                    if (LocalAdb.isPortOpen("127.0.0.1", 5555, 400)) return true;
+                    if (LocalAdb.isPortOpen("127.0.0.1", 5555, 400)) {
+                        journal(c, "Port 5555 ouvert");
+                        return true;
+                    }
                 }
-            } catch (Throwable ignored) {
+                journal(c, "tcpip envoyé, 5555 toujours fermé");
+            } catch (Throwable e) {
+                journal(c, "Échec connexion port " + port + " : " + e);
             }
         }
         return false;
