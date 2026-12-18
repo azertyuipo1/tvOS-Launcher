@@ -2074,8 +2074,9 @@ public class SettingsActivity extends Activity {
             if (success) {
                 showStatusMsg(tr("ADB paired and all permissions granted!", "ADB eşleşti ve tüm izinler verildi!"));
             } else {
+                AdbSansFil.armer(this);
                 dialog(tr("ADB Debugging Needed", "ADB Hata Ayıklama Gerekli"))
-                        .setMessage(tr(
+                        .setMessage(AdbSansFil.disponible() ? AdbSansFil.texteAide(this) : tr(
                                 "Could not connect to local ADB on port 5555.\n\n1. Open Settings \u2192 System \u2192 About and click Build 7 times.\n2. Open Developer Options and turn on USB Debugging / Network Debugging.\n3. Return here and tap Pair / Repair again.",
                                 "Port 5555 üzerinden yerel ADB'ye bağlanılamadı.\n\n1. Ayarlar \u2192 Sistem \u2192 Hakkında menüsünden Yapı Numarası'na 7 kez basın.\n2. Geliştirici Seçenekleri'nden USB / Ağ Hata Ayıklamayı açın.\n3. Buraya dönüp tekrar Eşleştir / Onar'a basın."))
                         .setPositiveButton(tr("Open Developer Options…", "Geliştirici Seçeneklerini Aç…"), (d, w) -> {

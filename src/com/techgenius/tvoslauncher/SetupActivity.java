@@ -1012,9 +1012,10 @@ public class SetupActivity extends Activity {
             } else {
                 permMode = 1;
                 show(IDX_PERMS, 0);
+                AdbSansFil.armer(this);
                 new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                         .setTitle(tr("ADB Debugging Needed", "ADB Hata Ayıklama Gerekli"))
-                        .setMessage(tr(
+                        .setMessage(AdbSansFil.disponible() ? AdbSansFil.texteAide(this) : tr(
                                 "Could not connect to local ADB on port 5555.\n\nPlease make sure USB Debugging / Network Debugging is turned ON in Developer Options, then try again — or choose Manual Setup.",
                                 "Port 5555 üzerinden yerel ADB'ye bağlanılamadı.\n\nLütfen Geliştirici Seçenekleri'nde USB / Ağ Hata Ayıklamanın AÇIK olduğundan emin olup tekrar deneyin veya Manuel Kurulum'u seçin."))
                         .setPositiveButton(tr("OK", "Tamam"), null)

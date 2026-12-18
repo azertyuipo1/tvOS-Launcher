@@ -885,6 +885,11 @@ final class LocalAdb {
                 cmds.add("settings put global adb_enabled 0 2>/dev/null");
             }
 
+            // TV sans port 5555 (Sony…) déjà associée en débogage sans fil : on rouvre le 5555.
+            if (AdbSansFil.estAssocie(c) && !isPortOpen("127.0.0.1", 5555, 600)) {
+                AdbSansFil.ouvrirPort5555(c);
+            }
+
             String[] hosts = {"127.0.0.1", localLanIp()};
             Exception lastErr = null;
             for (String h : hosts) {
@@ -1504,14 +1509,14 @@ final class LocalAdb {
         }
     }
 
-    private static final class Packet {
+    static final class Packet {
         int command;
         int arg0;
         int arg1;
         byte[] data;
     }
 
-    private static void sendPacket(OutputStream out, int command, int arg0, int arg1, byte[] data) throws Exception {
+    static void sendPacket(OutputStream out, int command, int arg0, int arg1, byte[] data) throws Exception {
         int len = data == null ? 0 : data.length;
         int sum = 0;
         if (data != null) {
@@ -1533,7 +1538,7 @@ final class LocalAdb {
         out.flush();
     }
 
-    private static Packet readPacket(DataInputStream in) throws Exception {
+    static Packet readPacket(DataInputStream in) throws Exception {
         byte[] hdrBytes = new byte[24];
         in.readFully(hdrBytes);
         ByteBuffer hdr = ByteBuffer.wrap(hdrBytes).order(ByteOrder.LITTLE_ENDIAN);
@@ -1565,7 +1570,7 @@ final class LocalAdb {
     /**
      * Encodes an RSAPublicKey into Android's 524-byte RSAPublicKey struct (Base64 + " tvoslauncher@tv\0").
      */
-    private static byte[] encodeAndroidRsaPublicKey(RSAPublicKey pub) {
+    static byte[] encodeAndroidRsaPublicKey(RSAPublicKey pub) {
         BigInteger n = pub.getModulus();
         BigInteger r32 = BigInteger.ONE.shiftLeft(32);
         BigInteger n0inv = r32.subtract(n.mod(r32).modInverse(r32)).mod(r32);
@@ -1596,7 +1601,7 @@ final class LocalAdb {
 
     private static volatile KeyPair cachedKeyPair;
 
-    private static KeyPair getOrCreateKeyPair(Context c) throws Exception {
+    static KeyPair getOrCreateKeyPair(Context c) throws Exception {
         if (cachedKeyPair != null) return cachedKeyPair;
         File privFile = new File(c.getFilesDir(), "adb_rsa.priv");
         File pubFile = new File(c.getFilesDir(), "adb_rsa.pub");
