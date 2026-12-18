@@ -117,7 +117,7 @@ final class AdbSansFil {
     // ------------------------------------------------------------------------------------------
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final Pattern CODE = Pattern.compile("^\\s*(\\d{6})\\s*$");
+    private static final Pattern CODE = Pattern.compile("(?<![\\d.:])(\\d{6})(?![\\d.:])");
     private static final Pattern IP_PORT = Pattern.compile("(\\d{1,3}(?:\\.\\d{1,3}){3}):(\\d{2,5})");
     private static volatile long attenteJusqua = 0L;
     private static volatile boolean enCours = false;
@@ -128,8 +128,10 @@ final class AdbSansFil {
         if (!disponible() || enEthernet(c)) return;
         boolean dejaArme = System.currentTimeMillis() < attenteJusqua;
         attenteJusqua = System.currentTimeMillis() + 10 * 60_000L;
-        dernierCodeEssaye = "";
-        if (!dejaArme) MAIN.postDelayed(SURVEILLANCE, 1000L);
+        if (!dejaArme) {
+            dernierCodeEssaye = "";
+            MAIN.postDelayed(SURVEILLANCE, 1000L);
+        }
     }
 
     private static final Runnable SURVEILLANCE = new Runnable() {
@@ -148,10 +150,14 @@ final class AdbSansFil {
     };
 
     private static void lireEcran(PowerService svc) {
-        AccessibilityNodeInfo root = svc.getRootInActiveWindow();
-        if (root == null) return;
         List<String> textes = new ArrayList<>();
-        collecter(root, textes, 0);
+        collecter(svc.getRootInActiveWindow(), textes, 0);
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo w : svc.getWindows()) {
+                collecter(w.getRoot(), textes, 0);
+            }
+        } catch (Throwable ignored) {
+        }
         String code = null, ip = null;
         int port = 0;
         for (String t : textes) {
@@ -200,6 +206,8 @@ final class AdbSansFil {
         if (n == null || profondeur > 30 || out.size() > 400) return;
         CharSequence t = n.getText();
         if (t != null && t.length() > 0) out.add(t.toString());
+        CharSequence d = n.getContentDescription();
+        if (d != null && d.length() > 0) out.add(d.toString());
         for (int i = 0; i < n.getChildCount(); i++) {
             collecter(n.getChild(i), out, profondeur + 1);
         }
