@@ -130,7 +130,7 @@ final class AdbSansFil {
                     + "Associez le débogage sans fil (une seule fois) :\n"
                     + "1. Dans les options pour les développeurs, activez « Débogage sans fil ».\n"
                     + "2. Ouvrez « Débogage sans fil » puis « Associer l'appareil avec un code ».\n"
-                    + "3. Laissez le code à l'écran et saisissez-le, avec le port, dans la page de la villa (roue crantée devant la TV).";
+                    + "3. Laissez la fenêtre du code ouverte. Sur la page de la villa, cliquez sur la roue crantée ⚙ de cette TV et saisissez le code et le port (chiffres après « : »).";
         }
         return s;
     }
