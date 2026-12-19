@@ -183,6 +183,7 @@ final class GuestLock {
             case KeyEvent.KEYCODE_MENU: case KeyEvent.KEYCODE_NOTIFICATION:
             case KeyEvent.KEYCODE_SEARCH: case KeyEvent.KEYCODE_ASSIST:
             case KeyEvent.KEYCODE_SETTINGS: case KeyEvent.KEYCODE_EXPLORER:
+            case KeyEvent.KEYCODE_VIDEO_APP_3:   // Sony Pictures Core (télécommande Sony)
                 return true;
             default:
                 return false;
