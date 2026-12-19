@@ -176,6 +176,8 @@ final class GuestLock {
     private static boolean isSystemKey(int k) {
         if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9) return true;
         if (k >= KeyEvent.KEYCODE_CHANNEL_UP && k <= KeyEvent.KEYCODE_APP_SWITCH) return true;   // 166-187
+        // Touches BUTTON_1 à 16 : les récepteurs IR de TV (Sony…) y mettent menu, réglages rapides, etc.
+        if (k >= KeyEvent.KEYCODE_BUTTON_1 && k <= KeyEvent.KEYCODE_BUTTON_16) return true;     // 188-203
         if (k >= KeyEvent.KEYCODE_PAIRING && k <= KeyEvent.KEYCODE_ALL_APPS) return true;        // 225-284
         switch (k) {
             case KeyEvent.KEYCODE_MENU: case KeyEvent.KEYCODE_NOTIFICATION:
