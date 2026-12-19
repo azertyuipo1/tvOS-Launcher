@@ -330,42 +330,58 @@ final class AdbSansFil {
         Set<Integer> ports = new LinkedHashSet<>(chercherPorts(c, "_adb-tls-connect._tcp", 6000));
         if (ports.isEmpty()) ports.addAll(balayerPorts(c));
         journal(c, "Ports de connexion trouvés : " + (ports.isEmpty() ? "aucun" : ports.toString()));
-        for (int port : ports) {
-            try {
-                envoyerTcpip(c, port);
-                for (int i = 0; i < 20; i++) {
-                    Thread.sleep(400L);
-                    if (LocalAdb.isPortOpen("127.0.0.1", 5555, 400)) {
-                        journal(c, "Port 5555 ouvert");
-                        return true;
+        // Juste après l'association, la TV peut mettre quelques secondes à enregistrer la clé : 3 essais.
+        String lan = LocalAdb.localLanIp();
+        for (int essai = 1; essai <= 3; essai++) {
+            for (int port : ports) {
+                for (String hote : new String[]{"127.0.0.1", lan}) {
+                    if (hote == null) continue;
+                    String[] etape = {"connexion"};
+                    try {
+                        envoyerTcpip(c, hote, port, etape);
+                        for (int i = 0; i < 20; i++) {
+                            Thread.sleep(400L);
+                            if (LocalAdb.isPortOpen("127.0.0.1", 5555, 400)) {
+                                journal(c, "Port 5555 ouvert");
+                                return true;
+                            }
+                        }
+                        journal(c, "tcpip envoyé, 5555 toujours fermé");
+                    } catch (Throwable e) {
+                        journal(c, "Essai " + essai + ", " + hote + ":" + port + ", étape " + etape[0] + " : " + e);
                     }
                 }
-                journal(c, "tcpip envoyé, 5555 toujours fermé");
-            } catch (Throwable e) {
-                journal(c, "Échec connexion port " + port + " : " + e);
+            }
+            try {
+                Thread.sleep(3000L);
+            } catch (InterruptedException ignored) {
             }
         }
         return false;
     }
 
-    private static void envoyerTcpip(Context c, int port) throws Exception {
+    private static void envoyerTcpip(Context c, String hote, int port, String[] etape) throws Exception {
         KeyPair kp = LocalAdb.getOrCreateKeyPair(c);
         try (Socket brut = new Socket()) {
-            brut.connect(new InetSocketAddress("127.0.0.1", port), 2000);
+            brut.connect(new InetSocketAddress(hote, port), 2000);
+            etape[0] = "attente STLS";
             brut.setSoTimeout(10000);
             DataInputStream in0 = new DataInputStream(brut.getInputStream());
             LocalAdb.sendPacket(brut.getOutputStream(), A_CNXN, 0x01000001, 1024 * 1024, "host::\0".getBytes(StandardCharsets.UTF_8));
             LocalAdb.Packet p = LocalAdb.readPacket(in0);
             if (p.command != A_STLS) throw new Exception("pas de STLS");
             LocalAdb.sendPacket(brut.getOutputStream(), A_STLS, 0x01000000, 0, null);
-            SSLSocket s = (SSLSocket) contexteTls(kp).getSocketFactory().createSocket(brut, "127.0.0.1", port, true);
+            etape[0] = "TLS";
+            SSLSocket s = (SSLSocket) contexteTls(kp).getSocketFactory().createSocket(brut, hote, port, true);
             s.setEnabledProtocols(new String[]{"TLSv1.3"});
             s.setUseClientMode(true);
             s.startHandshake();
             DataInputStream in = new DataInputStream(s.getInputStream());
             OutputStream out = s.getOutputStream();
+            etape[0] = "attente CNXN (clé refusée ?)";
             p = LocalAdb.readPacket(in);
             if (p.command != A_CNXN) throw new Exception("pas de CNXN");
+            etape[0] = "tcpip";
             LocalAdb.sendPacket(out, A_OPEN, 1, 0, "tcpip:5555\0".getBytes(StandardCharsets.UTF_8));
             for (int i = 0; i < 6; i++) {
                 p = LocalAdb.readPacket(in);
