@@ -1203,7 +1203,15 @@ final class LocalAdb {
         void onStep(int index, int total, String cmd, String output);
     }
 
+    /** TV sans 5555 (Sony…) déjà associée en débogage sans fil : rouvre le 5555 avant une commande. */
+    private static void rouvrirSiAssocie(Context c) {
+        if (AdbSansFil.estAssocie(c) && !isPortOpen("127.0.0.1", 5555, 400)) {
+            AdbSansFil.ouvrirPort5555(c);
+        }
+    }
+
     static String execShellOutput(Context c, String shellCmd) throws Exception {
+        rouvrirSiAssocie(c);
         String[] hosts = {"127.0.0.1", localLanIp()};
         Exception lastErr = null;
         for (String h : hosts) {
@@ -1227,6 +1235,7 @@ final class LocalAdb {
      * (matching CleanYourTV's rule: "Run pm commands one per shell call, chained commands may silently stop after the first").
      */
     static boolean execShellSequential(Context c, List<String> commands, BatchProgressListener progress) {
+        rouvrirSiAssocie(c);
         String[] hosts = {"127.0.0.1", localLanIp()};
         for (String h : hosts) {
             if (h == null || h.isEmpty()) continue;
